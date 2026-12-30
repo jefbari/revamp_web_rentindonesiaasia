@@ -50,3 +50,10 @@ API admin mati sampai `ADMIN_TOKEN` diisi di `.env`. Kirim token lewat header `A
 Foto diambil dari Wikimedia Commons dan mewakili jenis alat, bukan unit milik Rentcorp.
 Pembuat dan lisensinya ada di `web/foto.js` dan halaman `/kredit.html`.
 `scissor-lift-14m.jpg` berlisensi CC BY-SA 4.0, jadi kreditnya wajib tetap tampil.
+
+## Hak cipta
+
+Hak Cipta © 2026 [jefbari](https://github.com/jefbari). Semua hak dilindungi.
+
+Kode dan desain asli di repo ini boleh dilihat sebagai portofolio, tapi **nggak boleh disalin, diubah, disebarkan, atau dipakai tanpa izin tertulis**.
+Foto, nama dan merek Rentcorp, serta library pihak ketiga nggak termasuk, dan tetap mengikuti pemilik dan lisensinya masing-masing. Teks lengkapnya ada di [LICENSE](LICENSE).

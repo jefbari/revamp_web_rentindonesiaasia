@@ -1,0 +1,31 @@
+Hak Cipta (c) 2026 jefbari. Semua hak dilindungi.
+
+Kode dan desain asli di repositori ini boleh dilihat sebagai portofolio.
+Dilarang menyalin, mengubah, menyebarkan, atau memakainya, sebagian maupun
+seluruhnya, untuk tujuan apa pun tanpa izin tertulis dari pemilik hak cipta.
+Hak yang diberikan oleh hukum atau Ketentuan Layanan GitHub, seperti melihat
+dan melakukan fork di GitHub, tetap berlaku.
+
+Catatan ini tidak mencakup:
+
+- Foto di web/foto/*.jpg. Pembuat dan lisensi tiap foto ada di web/foto.js.
+  scissor-lift-14m.jpg, termasuk versi potongannya, berlisensi CC BY-SA 4.0.
+- Nama dan merek Rentcorp / PT Rent Indonesia Asia serta merek alat yang
+  terlihat di foto. Semuanya milik pemiliknya masing-masing.
+- Library pihak ketiga di go.mod dan font Barlow, yang mengikuti lisensinya
+  masing-masing.
+
+------------------------------------------------------------------------------
+
+Copyright (c) 2026 jefbari. All rights reserved.
+
+The original code and design in this repository may be viewed as a portfolio
+piece. They may not be copied, modified, distributed or used, in whole or in
+part, for any purpose without written permission from the copyright holder.
+Rights granted by law or by the GitHub Terms of Service, such as viewing and
+forking on GitHub, are unaffected.
+
+This notice does not cover the photos in web/foto/*.jpg (see web/foto.js for
+authors and licenses), the names and trademarks of Rentcorp / PT Rent Indonesia
+Asia and equipment makers, or third-party libraries and fonts, which remain
+under their own licenses.
