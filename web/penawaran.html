@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Minta penawaran | Konsep revamp Rentcorp</title>
+<link rel="icon" href="/ikon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&amp;family=Barlow+Semi+Condensed:wght@600;700&amp;display=swap">
+<link rel="stylesheet" href="/gaya.css">
+<script src="/situs.js" type="module"></script>
+</head>
+<body data-halaman="quote">
+<p class="catatan"><span class="isi"><strong>Mock up, hanya contoh.</strong> Konsep portofolio, bukan website resmi Rentcorp dan tidak dikomersialkan.</span></p>
+<header class="atas"><div class="isi"><a class="merek" href="/">Rentcorp</a><nav aria-label="Menu utama"><a href="/">Beranda</a><a href="/unit.html">Pilihan unit</a><a href="/penawaran.html" aria-current=page>Penawaran</a></nav></div></header>
+<main>
+<div class="isi ruang"><div id="isian"><h1>Ceritakan kebutuhan proyekmu</h1>
+<p class="besar">Ini formulir contoh. Isian disimpan di server demo ini saja, tidak dikirim ke Rentcorp. Pakai data karangan, ya.</p>
+<form id="formulir" class="formulir" novalidate><div>
+<h2>Alat yang dibutuhkan</h2><fieldset class="pilihan"><legend>Jenis alat</legend><div><label><input type="radio" name="alat" value="scissor" checked><span>Scissor lift</span></label><label><input type="radio" name="alat" value="boom"><span>Boom lift</span></label><label><input type="radio" name="alat" value="forklift"><span>Forklift</span></label><label><input type="radio" name="alat" value="belum-tahu"><span>Belum tahu</span></label></div></fieldset><p class="salah" id="salah-alat"></p>
+<h2>Lokasi dan jadwal</h2><div class="dua"><div class="kolom"><label for="kota">Kota proyek</label><input id="kota" name="kota" type="text" maxlength="80" placeholder="Contoh: Bekasi" required aria-describedby="salah-kota"><p class="salah" id="salah-kota"></p></div><div class="kolom"><label for="mulai">Mulai sewa</label><input id="mulai" name="mulai" type="date"  required aria-describedby="salah-mulai"><p class="salah" id="salah-mulai"></p></div></div>
+<fieldset class="pilihan"><legend>Lama sewa</legend><div><label><input type="radio" name="lama_sewa" value="harian" checked><span>Harian</span></label><label><input type="radio" name="lama_sewa" value="mingguan"><span>Mingguan</span></label><label><input type="radio" name="lama_sewa" value="bulanan"><span>Bulanan</span></label></div></fieldset><p class="salah" id="salah-lama_sewa"></p>
+<h2>Kontak</h2><div class="dua"><div class="kolom"><label for="nama">Nama</label><input id="nama" name="nama" type="text" maxlength="80" autocomplete="name" placeholder="Nama lengkap" required aria-describedby="salah-nama"><p class="salah" id="salah-nama"></p></div><div class="kolom"><label for="whatsapp">Nomor WhatsApp</label><input id="whatsapp" name="whatsapp" type="tel" maxlength="20" autocomplete="tel" placeholder="08xx xxxx xxxx" required aria-describedby="salah-whatsapp"><p class="salah" id="salah-whatsapp"></p></div></div>
+<div class="jebakan" aria-hidden="true"><label for="situs">Kosongkan kolom ini</label><input id="situs" name="situs" tabindex="-1" autocomplete="off"></div>
+</div><aside><h2>Ringkasan</h2><dl id="ringkas"></dl><button class="tombol" type="submit">Kirim permintaan</button><p id="pesan" role="status">Cukup satu formulir, tanpa perlu membuat akun.</p></aside></form></div>
+<div id="selesai" hidden><h1 tabindex="-1">Permintaan contoh tersimpan</h1><p class="besar">Kode permintaan: <strong id="kode"></strong></p><p class="besar">Di website sungguhan, tim akan menghubungi lewat WhatsApp. Di demo ini tidak ada pesan yang dikirim.</p><a class="tombol" href="/">Kembali ke beranda</a></div></div>
+</main>
+<footer class="bawah"><div class="isi"><div><p class="merek">Rentcorp</p><p>Mock up untuk contoh saja. Spesifikasi unit dan kontak di halaman ini bukan data asli.</p><p><a href="/kredit.html">Kredit foto</a></p></div><div><p>WhatsApp: [nomor WhatsApp]</p><p>Email: [alamat email]</p><p>Kantor: [alamat kantor]</p></div></div></footer>
+</body>
+</html>
