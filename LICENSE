@@ -10,9 +10,10 @@ Catatan ini tidak mencakup:
 
 - Foto di web/foto/*.jpg. Pembuat dan lisensi tiap foto ada di web/foto.js.
   scissor-lift-14m.jpg, termasuk versi potongannya, berlisensi CC BY-SA 4.0.
-- Nama dan merek Rentcorp / PT Rent Indonesia Asia serta merek alat yang
+- Nama, merek, dan logo (web/logo.png, web/ikon.png) Rentcorp /
+  PT Rent Indonesia Asia serta merek alat yang
   terlihat di foto. Semuanya milik pemiliknya masing-masing.
-- Library pihak ketiga di go.mod dan font Barlow, yang mengikuti lisensinya
+- Library pihak ketiga di go.mod, yang mengikuti lisensinya
   masing-masing.
 
 ------------------------------------------------------------------------------

@@ -3,13 +3,22 @@ package main
 import (
 	"bufio"
 	"errors"
+	"fmt"
+	"net"
 	"os"
+	"strconv"
 	"strings"
 )
 
 // Config berisi setelan yang dibaca dari environment atau file .env.
 type Config struct {
 	Host, Port, DBPath, AdminToken string
+	// Demo berarti nama dan nomor HP pengunjung tidak disimpan.
+	Demo bool
+	// MaksPerHari membatasi total permintaan dalam 24 jam.
+	MaksPerHari int
+	// ProxyTepercaya berisi alamat proxy yang header IP-nya boleh dipercaya.
+	ProxyTepercaya []*net.IPNet
 }
 
 // loadEnvFile membaca pasangan KEY=VALUE. Environment yang sudah ada tidak ditimpa.
@@ -59,5 +68,42 @@ func loadConfig() (Config, error) {
 	if c.AdminToken != "" && len(c.AdminToken) < 32 {
 		return c, errors.New("ADMIN_TOKEN minimal 32 karakter, atau kosongkan untuk mematikan API admin")
 	}
-	return c, nil
+	switch mode := env("MODE", "demo"); mode {
+	case "demo":
+		c.Demo = true
+	case "biasa":
+	default:
+		return c, fmt.Errorf("MODE harus demo atau biasa, bukan %q", mode)
+	}
+	n, err := strconv.Atoi(env("MAKS_PER_HARI", "200"))
+	if err != nil || n < 1 {
+		return c, errors.New("MAKS_PER_HARI harus angka mulai dari 1")
+	}
+	c.MaksPerHari = n
+	c.ProxyTepercaya, err = bacaProxy(os.Getenv("PROXY_TEPERCAYA"))
+	return c, err
+}
+
+// bacaProxy menerima daftar alamat IP atau CIDR yang dipisah koma.
+func bacaProxy(s string) ([]*net.IPNet, error) {
+	var hasil []*net.IPNet
+	for _, v := range strings.Split(s, ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		if ip := net.ParseIP(v); ip != nil {
+			if ip.To4() != nil {
+				v += "/32"
+			} else {
+				v += "/128"
+			}
+		}
+		_, jaringan, err := net.ParseCIDR(v)
+		if err != nil {
+			return nil, fmt.Errorf("PROXY_TEPERCAYA tidak valid: %q", v)
+		}
+		hasil = append(hasil, jaringan)
+	}
+	return hasil, nil
 }

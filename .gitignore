@@ -6,3 +6,7 @@ data/
 *.db
 *.db-*
 /rentcorp-portofolio
+
+# Sampah sistem dan editor
+.DS_Store
+Thumbs.db

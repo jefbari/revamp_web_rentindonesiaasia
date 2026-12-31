@@ -34,7 +34,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	e, err := newServer(db, cfg.AdminToken, time.Now)
+	e, err := newServer(db, cfg, time.Now)
 	if err != nil {
 		return err
 	}
@@ -47,7 +47,7 @@ func run() error {
 	defer stop()
 	gagal := make(chan error, 1)
 	go func() { gagal <- e.StartServer(srv) }()
-	log.Printf("Buka http://%s (API admin aktif: %t)", srv.Addr, cfg.AdminToken != "")
+	log.Printf("Buka http://%s (mode demo: %t, API admin aktif: %t)", srv.Addr, cfg.Demo, cfg.AdminToken != "")
 	select {
 	case err := <-gagal:
 		if errors.Is(err, http.ErrServerClosed) {

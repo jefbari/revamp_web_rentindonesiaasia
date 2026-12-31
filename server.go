@@ -1,16 +1,24 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"embed"
 	"errors"
+	"fmt"
+	"html/template"
 	"io/fs"
+	"log"
+	"net"
 	"net/http"
+	"net/netip"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/labstack/echo/v4"
@@ -19,13 +27,14 @@ import (
 	"gorm.io/gorm"
 )
 
-//go:embed all:web
+//go:embed web
 var webFS embed.FS
 
 type app struct {
 	db    *gorm.DB
-	token string
+	cfg   Config
 	now   func() time.Time
+	kirim middleware.RateLimiterStore
 }
 
 var (
@@ -37,12 +46,12 @@ var (
 	wib       = time.FixedZone("WIB", 7*3600)
 )
 
-func newServer(db *gorm.DB, token string, now func() time.Time) (*echo.Echo, error) {
-	a := &app{db: db, token: token, now: now}
+func newServer(db *gorm.DB, cfg Config, now func() time.Time) (*echo.Echo, error) {
+	// Cuma isian yang benar yang memotong jatah kirim ini.
+	a := &app{db: db, cfg: cfg, now: now, kirim: jatah(5, 5)}
 	e := echo.New()
 	e.HideBanner = true
-	// Alamat koneksi langsung, supaya batas permintaan tidak bisa diakali lewat header.
-	e.IPExtractor = echo.ExtractIPDirect()
+	e.IPExtractor = pembacaIP(cfg.ProxyTepercaya)
 	e.HTTPErrorHandler = errorJSON
 	e.Use(middleware.Recover())
 	e.Use(middleware.BodyLimit("16K"))
@@ -50,21 +59,17 @@ func newServer(db *gorm.DB, token string, now func() time.Time) (*echo.Echo, err
 		ContentTypeNosniff:    "nosniff",
 		XFrameOptions:         "DENY",
 		ReferrerPolicy:        "same-origin",
-		ContentSecurityPolicy: "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+		ContentSecurityPolicy: "default-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 	}))
 
+	baca := []string{http.MethodGet, http.MethodHead}
 	api := e.Group("/api")
-	api.GET("/health", func(c echo.Context) error { return c.JSON(http.StatusOK, echo.Map{"status": "ok"}) })
-	api.GET("/units", a.daftarUnit)
-	api.GET("/units/:slug", a.detailUnit)
-	batas := func(perMenit float64, burst int) echo.MiddlewareFunc {
-		return middleware.RateLimiter(middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
-			Rate: rate.Limit(perMenit / 60), Burst: burst, ExpiresIn: 10 * time.Minute,
-		}))
-	}
-	api.POST("/penawaran", a.buatPenawaran, batas(5, 5))
+	api.Match(baca, "/health", func(c echo.Context) error { return c.JSON(http.StatusOK, echo.Map{"status": "ok"}) })
+	api.Match(baca, "/units", a.daftarUnit)
+	api.Match(baca, "/units/:slug", a.detailUnit)
+	api.POST("/penawaran", a.buatPenawaran, batasi(jatah(60, 30)))
 
-	admin := api.Group("/admin", batas(60, 30), a.wajibAdmin)
+	admin := api.Group("/admin", a.catatAdmin, batasi(jatah(60, 30)), a.wajibAdmin)
 	admin.GET("/penawaran", a.daftarPenawaran)
 	admin.PATCH("/penawaran/:id", a.ubahStatus)
 	admin.DELETE("/penawaran/:id", a.hapusPenawaran)
@@ -74,9 +79,82 @@ func newServer(db *gorm.DB, token string, now func() time.Time) (*echo.Echo, err
 	if err != nil {
 		return nil, err
 	}
-	e.GET("/*", echo.WrapHandler(http.FileServerFS(web)))
+	form, err := halamanForm(web, cfg.Demo)
+	if err != nil {
+		return nil, err
+	}
+	e.Match(baca, "/penawaran.html", func(c echo.Context) error { return c.HTMLBlob(http.StatusOK, form) })
+	hilang, err := fs.ReadFile(web, "404.html")
+	if err != nil {
+		return nil, err
+	}
+	berkas := http.FileServerFS(web)
+	e.Match(baca, "/*", func(c echo.Context) error {
+		nama := strings.Trim(path.Clean("/"+c.Request().URL.Path), "/")
+		if nama == "" {
+			nama = "index.html"
+		}
+		if info, err := fs.Stat(web, nama); err != nil || info.IsDir() {
+			return c.HTMLBlob(http.StatusNotFound, hilang)
+		}
+		berkas.ServeHTTP(c.Response(), c.Request())
+		return nil
+	})
 	return e, nil
 }
+
+// halamanForm mengisi teks formulir sesuai mode, supaya selalu cocok dengan yang disimpan server.
+func halamanForm(web fs.FS, demo bool) ([]byte, error) {
+	t, err := template.ParseFS(web, "penawaran.html")
+	if err != nil {
+		return nil, err
+	}
+	var b bytes.Buffer
+	err = t.Execute(&b, map[string]bool{"Demo": demo})
+	return b.Bytes(), err
+}
+
+// pembacaIP memakai alamat koneksi langsung, kecuali koneksinya datang dari proxy yang didaftarkan.
+func pembacaIP(proxy []*net.IPNet) echo.IPExtractor {
+	if len(proxy) == 0 {
+		return echo.ExtractIPDirect()
+	}
+	opsi := []echo.TrustOption{echo.TrustLoopback(false), echo.TrustLinkLocal(false), echo.TrustPrivateNet(false)}
+	for _, p := range proxy {
+		opsi = append(opsi, echo.TrustIPRange(p))
+	}
+	return echo.ExtractIPFromXFFHeader(opsi...)
+}
+
+func jatah(perMenit float64, burst int) middleware.RateLimiterStore {
+	return middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+		Rate: rate.Limit(perMenit / 60), Burst: burst, ExpiresIn: 10 * time.Minute,
+	})
+}
+
+func batasi(store middleware.RateLimiterStore) echo.MiddlewareFunc {
+	return middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+		Store:               store,
+		IdentifierExtractor: func(c echo.Context) (string, error) { return pengunjung(c), nil },
+	})
+}
+
+// pengunjung menghitung IPv6 per blok /64, karena satu pelanggan internet biasanya dapat satu blok.
+func pengunjung(c echo.Context) string {
+	ip, err := netip.ParseAddr(c.RealIP())
+	if err != nil {
+		return c.RealIP()
+	}
+	ip = ip.Unmap().WithZone("")
+	if ip.Is6() {
+		if blok, err := ip.Prefix(64); err == nil {
+			return blok.String()
+		}
+	}
+	return ip.String()
+}
+
+var errPenuh = errors.New("batas harian tercapai")
 
 func errorJSON(err error, c echo.Context) {
 	if c.Response().Committed {
@@ -84,13 +162,19 @@ func errorJSON(err error, c echo.Context) {
 	}
 	code, msg := http.StatusInternalServerError, "Ada gangguan di server. Coba lagi sebentar."
 	var he *echo.HTTPError
+	if errors.Is(err, errPenuh) {
+		code, msg = http.StatusServiceUnavailable, "Formulir sudah menerima banyak permintaan hari ini. Coba lagi besok."
+		_ = c.JSON(code, echo.Map{"pesan": msg})
+		return
+	}
 	if errors.As(err, &he) {
 		code = he.Code
 		switch code {
 		case http.StatusNotFound:
 			msg = "Data tidak ditemukan."
 		case http.StatusTooManyRequests:
-			msg = "Terlalu banyak permintaan. Coba lagi beberapa menit lagi."
+			msg = "Terlalu banyak permintaan. Coba lagi sekitar 15 detik lagi."
+			c.Response().Header().Set(echo.HeaderRetryAfter, "15")
 		case http.StatusUnauthorized:
 			msg = "Token admin salah atau belum diisi."
 		case http.StatusRequestEntityTooLarge:
@@ -116,10 +200,14 @@ func (a *app) daftarUnit(c echo.Context) error {
 		q = q.Where("jenis = ?", v)
 	}
 	if v := c.QueryParam("lokasi"); v != "" {
-		if v != "dalam" && v != "luar" {
+		switch v {
+		case "dalam":
+			q = q.Where("dalam")
+		case "luar":
+			q = q.Where("luar")
+		default:
 			return echo.ErrBadRequest
 		}
-		q = q.Where("lokasi = ?", v)
 	}
 	if v := c.QueryParam("tinggi_min"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -150,6 +238,7 @@ func (a *app) detailUnit(c echo.Context) error {
 type isian struct {
 	Alat     string `json:"alat"`
 	UnitSlug string `json:"unit_slug"`
+	Tinggi   string `json:"tinggi"`
 	Kota     string `json:"kota"`
 	Mulai    string `json:"mulai"`
 	LamaSewa string `json:"lama_sewa"`
@@ -170,14 +259,47 @@ func rapikanNomor(s string) (string, bool) {
 	return s, true
 }
 
+// teksSah menolak teks tanpa huruf dan karakter yang tidak kelihatan.
+func teksSah(s string) bool {
+	if n := utf8.RuneCountInString(s); n < 2 || n > 80 {
+		return false
+	}
+	adaHuruf := false
+	for _, r := range s {
+		if unicode.In(r, unicode.C, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point) {
+			return false
+		}
+		adaHuruf = adaHuruf || unicode.IsLetter(r)
+	}
+	return adaHuruf
+}
+
+const tinggiMin, tinggiMaks = 1, 60
+
+// bacaTinggi mengembalikan nil kalau kolomnya kosong atau alatnya forklift.
+func bacaTinggi(in *isian) (*int, bool) {
+	s := strings.TrimSpace(in.Tinggi)
+	if s == "" || in.Alat == "forklift" {
+		return nil, true
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < tinggiMin || n > tinggiMaks {
+		return nil, false
+	}
+	return &n, true
+}
+
 func (a *app) periksa(in *isian) (map[string]string, error) {
 	salah := map[string]string{}
 	in.Kota, in.Nama = strings.TrimSpace(in.Kota), strings.TrimSpace(in.Nama)
-	if n := utf8.RuneCountInString(in.Kota); n < 2 || n > 80 {
-		salah["kota"] = "Isi kota proyek, 2 sampai 80 huruf."
+	if !teksSah(in.Kota) {
+		salah["kota"] = "Isi kota proyek dengan huruf biasa, 2 sampai 80 karakter."
 	}
-	if n := utf8.RuneCountInString(in.Nama); n < 2 || n > 80 {
-		salah["nama"] = "Isi nama, 2 sampai 80 huruf."
+	if !teksSah(in.Nama) {
+		salah["nama"] = "Isi nama dengan huruf biasa, 2 sampai 80 karakter."
+	}
+	if _, ok := bacaTinggi(in); !ok {
+		salah["tinggi"] = fmt.Sprintf("Isi tinggi kerja %d sampai %d meter tanpa koma, atau kosongkan.", tinggiMin, tinggiMaks)
 	}
 	if _, ok := jenisSah[in.Alat]; !ok {
 		salah["alat"] = "Pilih jenis alat."
@@ -231,21 +353,53 @@ func (a *app) buatPenawaran(c echo.Context) error {
 	if len(salah) > 0 {
 		return c.JSON(http.StatusUnprocessableEntity, echo.Map{"pesan": "Ada isian yang perlu dibetulkan.", "kolom": salah})
 	}
-	p := Penawaran{Kode: kode, Alat: in.Alat, UnitSlug: in.UnitSlug, Kota: in.Kota, Mulai: in.Mulai,
-		LamaSewa: in.LamaSewa, Nama: in.Nama, WhatsApp: in.WhatsApp, Status: "baru"}
-	if err := a.db.Create(&p).Error; err != nil {
+	if ok, err := a.kirim.Allow(pengunjung(c)); err != nil || !ok {
+		return echo.ErrTooManyRequests
+	}
+	tinggi, _ := bacaTinggi(&in)
+	p := Penawaran{Kode: kode, Alat: in.Alat, UnitSlug: in.UnitSlug, Tinggi: tinggi, Kota: in.Kota, Mulai: in.Mulai,
+		LamaSewa: in.LamaSewa, Nama: in.Nama, WhatsApp: in.WhatsApp, Status: "baru", CreatedAt: a.now().UTC()}
+	if a.cfg.Demo {
+		p.Nama, p.WhatsApp = "", ""
+	}
+	if err := a.simpan(&p); err != nil {
 		return err
 	}
 	return c.JSON(http.StatusCreated, echo.Map{"kode": p.Kode})
 }
 
+// simpan menghitung dan menulis dalam satu transaksi, supaya batas harian tidak terlewati.
+func (a *app) simpan(p *Penawaran) error {
+	return a.db.Transaction(func(tx *gorm.DB) error {
+		var n int64
+		if err := tx.Model(&Penawaran{}).Where("created_at > ?", a.now().UTC().Add(-24*time.Hour)).Count(&n).Error; err != nil {
+			return err
+		}
+		if n >= int64(a.cfg.MaksPerHari) {
+			return errPenuh
+		}
+		return tx.Create(p).Error
+	})
+}
+
+// catatAdmin mencatat akses admin tanpa token, query, maupun isi data.
+func (a *app) catatAdmin(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		if err := next(c); err != nil {
+			c.Error(err)
+		}
+		log.Printf("admin ip=%s metode=%q path=%q status=%d", pengunjung(c), c.Request().Method, c.Request().URL.Path, c.Response().Status)
+		return nil
+	}
+}
+
 func (a *app) wajibAdmin(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
-		if a.token == "" {
+		if a.cfg.AdminToken == "" {
 			return echo.ErrNotFound
 		}
 		got, ok := strings.CutPrefix(c.Request().Header.Get(echo.HeaderAuthorization), "Bearer ")
-		if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(a.token)) != 1 {
+		if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(a.cfg.AdminToken)) != 1 {
 			return echo.ErrUnauthorized
 		}
 		c.Response().Header().Set(echo.HeaderCacheControl, "no-store")
